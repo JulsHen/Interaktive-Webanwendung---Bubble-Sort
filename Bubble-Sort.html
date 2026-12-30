@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bubblesort-Algorithmus</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .font-fun {
+      font-family: 'Fredoka', cursive, sans-serif;
+    }
+
+    /* Sanfter Übergang zwischen den Fenstern */
+    .screen-view {
+      animation: fadeIn 0.25s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Spielfeld-Container (nach oben vergrößert für Taschenlampe) */
+    .stage-wrapper {
+      position: relative;
+      min-height: 295px;
+    }
+
+    /* Karten-Reihe */
+    .cards-track {
+      position: relative;
+      height: 125px;
+    }
+
+    /* Basis-Karten – strikt einheitliche Maße (kein scale, kein translateY) */
+    .sort-card {
+      position: absolute;
+      top: 0;
+      box-sizing: border-box;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Fredoka', cursive, sans-serif;
+      font-weight: 700;
+      background: #ffffff;
+      border: 3px solid #cbd5e1;
+      transition: transform 0.35s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.25s ease, filter 0.25s ease, border-color 0.25s ease;
+      will-change: transform;
+    }
+
+    /* Zustand: Ausgegraut / Nicht im Lichtkegel */
+    .card-dimmed {
+      opacity: 0.25;
+      filter: grayscale(90%);
+      border-color: #475569;
+      box-shadow: none;
+    }
+
+    /* Zustand: Aktiv im Spotlight (blauer Rahmen, exakt gleiche Außenmaße) */
+    .card-active {
+      opacity: 1 !important;
+      filter: none !important;
+      border-color: #3b82f6 !important;
+      background: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35) !important;
+      z-index: 20;
+    }
+
+    /* Zustand: Fest fixiert am Rundenende (Grün, exakt gleiche Außenmaße) */
+    .card-locked {
+      opacity: 0.92 !important;
+      filter: none !important;
+      border-color: #22c55e !important;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%) !important;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.3) !important;
+      cursor: not-allowed;
+    }
+
+    /* Fehler-Shake-Animation */
+    .shake-error {
+      animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+      border-color: #ef4444 !important;
+      box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.45) !important;
+    }
+
+    @keyframes shake {
+      10%, 90% { margin-left: -4px; }
+      20%, 80% { margin-left: 6px; }
+      30%, 50%, 70% { margin-left: -6px; }
+      40%, 60% { margin-left: 6px; }
+    }
+
+    /* Das animierte Taschenlampen-Spotlight */
+    #flashlightIndicator {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      pointer-events: none;
+      transition: left 0.35s cubic-bezier(0.25, 1, 0.5, 1), width 0.3s ease;
+      z-index: 10;
+    }
+
+    /* Konfetti Canvas */
+    #confettiCanvas {
+      pointer-events: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 min-h-screen flex flex-col items-center justify-center p-3 sm:p-6 text-slate-100">
+
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- =========================================================
+       FENSTER 1: STARTBILDSCHIRM & REGELN
+       ========================================================= -->
+  <section id="screenIntro" style="display: flex;" class="screen-view w-full max-w-3xl bg-slate-800/90 backdrop-blur-md rounded-3xl shadow-2xl border border-slate-700 p-6 sm:p-10 flex-col gap-6">
+    <div class="text-center border-b border-slate-700/80 pb-6">
+      <h1 class="text-4xl sm:text-5xl font-extrabold text-white font-fun tracking-tight">
+        Bubblesort-Algorithmus
+      </h1>
+    </div>
+
+    <!-- Regelwerk (Aufsteigend: links klein, rechts groß) -->
+    <div class="flex flex-col gap-4 text-slate-200">
+      <div class="bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-5">
+        <h2 class="text-lg font-bold text-amber-300 font-fun mb-1.5 text-center">
+          Wie funktioniert Bubblesort allgemein?
+        </h2>
+        <p class="text-sm sm:text-base text-slate-300 leading-relaxed text-center">
+          Ziel ist eine <strong>aufsteigend sortierte</strong> Liste (<strong>links klein und rechts groß</strong>). Der Algorithmus wandert von <strong>links nach rechts</strong> und vergleicht immer <strong>zwei direkte Nachbarn</strong> miteinander – dadurch wandert die größte Zahl Schritt für Schritt nach rechts. Eine Taschenlampe leuchtet dabei immer genau auf die zwei Karten, die gerade gemeinsam verglichen werden.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4">
+          <h3 class="text-base font-bold text-slate-100 font-fun mb-1.5 flex items-center justify-center gap-2 text-center">
+            <span class="px-2 py-0.5 bg-slate-700 rounded-lg text-sm">✓</span>
+            <span>Wann „Behalten“?</span>
+          </h3>
+          <p class="text-sm text-slate-300 leading-relaxed text-center">
+            Die linke Zahl ist <strong>kleiner oder gleich</strong> der rechten (z.&nbsp;B. 14 und 38). Die Reihenfolge passt – klicke auf <strong>Behalten</strong>.
+          </p>
+        </div>
+
+        <div class="bg-slate-900/70 border border-blue-800/60 rounded-2xl p-4">
+          <h3 class="text-base font-bold text-blue-300 font-fun mb-1.5 flex items-center justify-center gap-2 text-center">
+            <span class="px-2 py-0.5 bg-blue-600 rounded-lg text-sm text-white">⇄</span>
+            <span>Wann „Tauschen“?</span>
+          </h3>
+          <p class="text-sm text-slate-300 leading-relaxed text-center">
+            Die linke Zahl ist <strong>größer</strong> als die rechte (z.&nbsp;B. 72 und 19). Klicke auf <strong>Tauschen</strong>, damit die größere Zahl nach rechts wandert.
+          </p>
+        </div>
+      </div>
+
+      <div class="bg-emerald-950/40 border border-emerald-700/50 rounded-2xl p-4 sm:p-5">
+        <h2 class="text-lg font-bold text-emerald-300 font-fun mb-1.5 text-center">
+          Was ist das Ziel?
+        </h2>
+        <p class="text-sm sm:text-base text-slate-200 leading-relaxed text-center">
+          Nach jedem Durchlauf steht die größte verbliebene Zahl ganz rechts und wird <strong>grün gesperrt</strong> (sie liegt schon richtig und wird nicht mehr verglichen). Wiederhole dies, bis alle Zahlen aufsteigend geordnet sind!
+        </p>
+      </div>
+    </div>
+
+    <div class="pt-2 flex justify-center">
+      <button type="button" id="btnStartOkay" class="cursor-pointer w-full sm:w-auto px-10 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-98 text-white text-xl font-black font-fun rounded-2xl shadow-lg shadow-blue-500/25 border-b-4 border-blue-900 transition">
+        Okay, weiter →
+      </button>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       FENSTER 2: AUSWAHL DER ELEMENTANZAHL (6 ODER 9)
+       ========================================================= -->
+  <section id="screenSelect" style="display: none;" class="screen-view w-full max-w-2xl bg-slate-800/90 backdrop-blur-md rounded-3xl shadow-2xl border border-slate-700 p-6 sm:p-10 flex-col gap-8 text-center">
+    <div>
+      <h2 class="text-3xl sm:text-4xl font-extrabold text-white font-fun">
+        Wie viele Elemente möchtest du sortieren?
+      </h2>
+      <p class="text-slate-400 text-sm sm:text-base mt-2">
+        Wähle eine Listengröße aus, um direkt mit dem Bubblesort-Algorithmus zu starten.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <button type="button" data-select-count="6" class="select-size-btn cursor-pointer group bg-slate-900/80 hover:bg-slate-900 border-2 border-slate-700 hover:border-blue-500 rounded-3xl p-6 sm:p-8 transition flex flex-col items-center justify-center gap-3 shadow-lg">
+        <span class="text-5xl sm:text-6xl font-black text-blue-400 group-hover:scale-110 transition font-fun">6</span>
+        <span class="text-xl font-bold text-white font-fun">6 Elemente</span>
+      </button>
+
+      <button type="button" data-select-count="9" class="select-size-btn cursor-pointer group bg-slate-900/80 hover:bg-slate-900 border-2 border-slate-700 hover:border-amber-400 rounded-3xl p-6 sm:p-8 transition flex flex-col items-center justify-center gap-3 shadow-lg">
+        <span class="text-5xl sm:text-6xl font-black text-amber-400 group-hover:scale-110 transition font-fun">9</span>
+        <span class="text-xl font-bold text-white font-fun">9 Elemente</span>
+      </button>
+    </div>
+
+    <div class="pt-2">
+      <button type="button" id="btnBackToRules" class="cursor-pointer text-sm text-slate-400 hover:text-slate-200 underline transition">
+        ← Zurück zu den Regeln
+      </button>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       FENSTER 3: DAS SPIELFELD MIT TASCHENLAMPE
+       ========================================================= -->
+  <main id="screenGame" style="display: none;" class="screen-view w-full max-w-6xl bg-slate-800/90 backdrop-blur-md rounded-3xl shadow-2xl border border-slate-700 p-4 sm:pt-6 sm:px-8 sm:pb-7 flex-col gap-5">
+
+    <!-- Kopfbereich: Zentrierte Überschrift mit sauberem Abstand über den 3 Status-Kacheln -->
+    <header class="flex flex-col items-center gap-4 border-b border-slate-700/80 pb-5">
+      <h1 class="text-3xl sm:text-4xl font-extrabold text-white font-fun tracking-tight text-center">
+        Bubblesort-Algorithmus
+      </h1>
+
+      <!-- Status-Kacheln: Entscheidungen links, Sortiert groß in der Mitte, Durchlauf rechts -->
+      <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
+        <!-- Entscheidungen (doppelte gelbe Umrandung, größeres ? im runden Kreis) -->
+        <button type="button" id="btnExplainDecisions" title="Klicke hier für eine Erklärung zu Entscheidungen" class="cursor-pointer group bg-slate-900/90 hover:bg-slate-900 border-4 border-double border-amber-400 hover:border-amber-300 rounded-2xl px-4 py-2 text-center min-w-[145px] transition transform hover:scale-105 active:scale-95 shadow-md">
+          <span class="text-xs uppercase font-bold text-amber-300 flex items-center justify-center gap-1.5 tracking-wider">
+            <span>Entscheidungen</span>
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full border border-amber-300 bg-amber-500/25 text-amber-100 text-xs font-black leading-none">?</span>
+          </span>
+          <span id="decisionCountLarge" class="text-xl sm:text-2xl font-black text-amber-400 font-fun block mt-0.5">0</span>
+        </button>
+
+        <!-- Sortierte Elemente (prominent und groß in der Mitte) -->
+        <div class="bg-slate-900/95 border-2 border-emerald-500/60 rounded-2xl px-6 py-3 text-center min-w-[175px] shadow-lg">
+          <span class="text-xs uppercase font-bold text-emerald-300 block tracking-wider">Sortiert</span>
+          <span id="sortedCounterLarge" class="text-2xl sm:text-3xl font-black text-emerald-400 font-fun">0 von 6</span>
+        </div>
+
+        <!-- Durchlauf (exakt gleiche Größe wie Entscheidungen, graue doppelte Umrandung, größeres ? im runden Kreis) -->
+        <button type="button" id="btnExplainPass" title="Klicke hier für eine Erklärung zu Durchlauf" class="cursor-pointer group bg-slate-900/90 hover:bg-slate-900 border-4 border-double border-slate-400 hover:border-slate-300 rounded-2xl px-4 py-2 text-center min-w-[145px] transition transform hover:scale-105 active:scale-95 shadow-md">
+          <span class="text-xs uppercase font-bold text-slate-300 flex items-center justify-center gap-1.5 tracking-wider">
+            <span>Durchlauf</span>
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full border border-slate-300 bg-slate-500/25 text-slate-100 text-xs font-black leading-none">?</span>
+          </span>
+          <span id="roundCounter" class="text-xl sm:text-2xl font-black text-slate-200 font-fun block mt-0.5">1 / 5</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Große Fortschrittsleiste -->
+    <section class="w-full bg-slate-900/60 p-4 rounded-2xl border border-slate-700/70 flex flex-col gap-2">
+      <div class="flex justify-between items-center text-sm sm:text-base font-bold text-slate-200">
+        <span>Sortiert</span>
+        <span id="progressText" class="text-emerald-400 font-fun text-base sm:text-lg">0 von 6</span>
+      </div>
+      <div class="w-full h-4 bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-700">
+        <div id="progressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-300 w-0"></div>
+      </div>
+    </section>
+
+    <!-- Spielbühne mit schwarzem Hintergrund und Taschenlampe von oben (ohne horizontale Scrollleiste) -->
+    <div class="stage-wrapper w-full bg-slate-950/90 rounded-3xl p-4 sm:p-6 border-2 border-slate-800 overflow-hidden flex items-end justify-center">
+      <div id="trackContainer" class="relative h-[250px] flex items-end">
+        
+        <!-- Taschenlampe leuchtet exakt ab der Linse senkrecht von oben nach unten -->
+        <div id="flashlightIndicator">
+          <svg class="w-full h-full overflow-visible" viewBox="0 0 200 250" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="beamGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fde047" stop-opacity="0.55" />
+                <stop offset="45%" stop-color="#fef08a" stop-opacity="0.22" />
+                <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.03" />
+              </linearGradient>
+              <linearGradient id="bodyGradient" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#334155" />
+                <stop offset="50%" stop-color="#64748b" />
+                <stop offset="100%" stop-color="#1e293b" />
+              </linearGradient>
+            </defs>
+
+            <!-- Lichtkegel: startet exakt an der unteren Linsenkante -->
+            <polygon points="76,76 124,76 198,250 2,250" fill="url(#beamGradient)" />
+
+            <!-- Taschenlampen-Gehäuse (oben mittig) -->
+            <g transform="translate(100, 6)">
+              <rect x="-11" y="0" width="22" height="44" rx="4" fill="url(#bodyGradient)" stroke="#0f172a" stroke-width="2" />
+              <rect x="-3" y="14" width="6" height="12" rx="2" fill="#f59e0b" />
+              <polygon points="-13,42 13,42 24,66 -24,66" fill="url(#bodyGradient)" stroke="#0f172a" stroke-width="2" stroke-linejoin="round" />
+              <rect x="-24" y="66" width="48" height="4" rx="2" fill="#fef08a" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- Reihe der Karten -->
+        <div id="cardsTrack" class="cards-track w-full mb-2">
+          <!-- Wird per JS befüllt -->
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Die zwei Entscheidungs-Buttons (beide blau, Symbol jeweils links vor der Überschrift) -->
+    <div id="decisionControls" class="flex flex-col sm:flex-row items-center justify-center gap-4">
+      <button type="button" id="btnKeep" class="cursor-pointer w-full sm:w-1/2 py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-98 text-white text-lg sm:text-xl font-black rounded-2xl shadow-lg shadow-blue-500/20 border-b-4 border-blue-900 transition flex flex-col items-center justify-center text-center">
+        <div class="leading-tight font-fun flex items-center justify-center gap-2">
+          <span class="text-base sm:text-lg font-bold">✓</span>
+          <span>Behalten</span>
+        </div>
+        <div class="text-xs font-normal text-blue-200 mt-0.5">Reihenfolge passt (Links ≤ Rechts)</div>
+      </button>
+
+      <button type="button" id="btnSwap" class="cursor-pointer w-full sm:w-1/2 py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-98 text-white text-lg sm:text-xl font-black rounded-2xl shadow-lg shadow-blue-500/20 border-b-4 border-blue-900 transition flex flex-col items-center justify-center text-center">
+        <div class="leading-tight font-fun flex items-center justify-center gap-2">
+          <span class="text-base sm:text-lg font-bold">⇄</span>
+          <span>Tauschen</span>
+        </div>
+        <div class="text-xs font-normal text-blue-200 mt-0.5">Falsche Reihenfolge (Links > Rechts)</div>
+      </button>
+    </div>
+
+    <!-- Halb-großer Feedback-Kasten unter den Buttons (komplett ohne Emojis/Icons) -->
+    <div id="feedbackBanner" class="w-full sm:w-3/4 mx-auto py-4 px-6 rounded-2xl text-center text-base sm:text-lg font-bold bg-slate-900/80 text-slate-300 border-2 border-slate-700 transition-all flex items-center justify-center min-h-[64px]">
+      <span id="feedbackText">Wähle „Behalten“ oder „Tauschen“ für die beiden beleuchteten Zahlen.</span>
+    </div>
+
+    <!-- Fußzeile mit Beenden-Button und größerem Regeln-Link -->
+    <footer class="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-700/80 pt-4">
+      <button type="button" id="btnRestart" class="cursor-pointer w-full sm:w-auto px-6 py-2.5 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition flex items-center justify-center border border-slate-600 shadow">
+        Beenden
+      </button>
+
+      <button type="button" id="btnShowRulesFromGame" class="cursor-pointer w-full sm:w-auto px-5 py-2.5 bg-slate-900/70 hover:bg-slate-700/80 text-slate-200 hover:text-white text-base sm:text-lg font-semibold rounded-xl border border-slate-700 transition">
+        Regeln noch einmal ansehen
+      </button>
+    </footer>
+  </main>
+
+  <!-- =========================================================
+       FENSTER 4: ERFOLGS- & ABSCHLUSSFENSTER
+       ========================================================= -->
+  <section id="screenSuccess" style="display: none;" class="screen-view w-full max-w-3xl bg-slate-800/90 backdrop-blur-md rounded-3xl shadow-2xl border-2 border-emerald-500/60 p-6 sm:p-10 flex-col items-center gap-6 text-center">
+    <div class="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-4xl shadow-lg">
+      🏆
+    </div>
+
+    <div>
+      <h2 class="text-3xl sm:text-4xl font-extrabold text-white font-fun">
+        Geschafft! Alles sortiert!
+      </h2>
+      <p id="successSummaryText" class="text-slate-300 text-base sm:text-lg mt-2">
+        Du hast alle Elemente mit dem Bubblesort-Algorithmus richtig geordnet.
+      </p>
+    </div>
+
+    <!-- Kompakte Anzeige der fertig aufsteigend sortierten Zahlenliste -->
+    <div class="w-full bg-slate-950/75 border border-emerald-500/40 rounded-2xl p-4 sm:p-5 flex flex-col items-center gap-3">
+      <span class="text-xs uppercase font-bold text-emerald-300 tracking-wider">
+        Fertig geordnete Liste (aufsteigend: links klein, rechts groß)
+      </span>
+      <div id="finalSortedListContainer" class="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+        <!-- Wird beim Abschluss per JS mit den grünen Zahlenkärtchen befüllt -->
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-4 w-full max-w-md">
+      <div class="bg-slate-900/80 border border-emerald-600/40 rounded-2xl p-4 flex flex-col items-center justify-center">
+        <span class="text-xs uppercase font-bold text-slate-400 block">Sortierte Elemente</span>
+        <span id="finalSortedStat" class="text-2xl sm:text-3xl font-black text-emerald-400 font-fun mt-1">6 von 6</span>
+      </div>
+      <button type="button" id="btnExplainDecisionsFinal" title="Klicke hier für eine Erklärung zu Entscheidungen" class="cursor-pointer group bg-slate-900/90 hover:bg-slate-900 border-4 border-double border-amber-400 hover:border-amber-300 rounded-2xl p-4 flex flex-col items-center justify-center transition transform hover:scale-105 active:scale-95 shadow-md">
+        <span class="text-xs uppercase font-bold text-amber-300 flex items-center justify-center gap-1.5 tracking-wider">
+          <span>Entscheidungen</span>
+          <span class="inline-flex items-center justify-center w-5 h-5 rounded-full border border-amber-300 bg-amber-500/25 text-amber-100 text-xs font-black leading-none">?</span>
+        </span>
+        <span id="finalDecisionsStat" class="text-2xl sm:text-3xl font-black text-amber-400 font-fun mt-1">15</span>
+      </button>
+    </div>
+
+    <div class="pt-2 flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+      <button type="button" id="btnPlayAgain" class="cursor-pointer px-10 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xl sm:text-2xl font-black font-fun rounded-2xl shadow-lg border-b-4 border-emerald-900 transition">
+        Noch einmal spielen
+      </button>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       MODAL 1: ERKLÄRUNG ZU „ENTSCHEIDUNGEN“ (OHNE SPIELUNTERBRECHUNG)
+       ========================================================= -->
+  <div id="modalDecisionsInfo" style="display: none;" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="screen-view w-full max-w-md bg-slate-800 border-2 border-amber-500/60 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col gap-5 text-center">
+      <h3 class="text-2xl font-extrabold text-amber-300 font-fun">
+        Was bedeutet „Entscheidungen“?
+      </h3>
+      <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+        Jedes Mal, wenn du im Lichtkegel zwei benachbarte Zahlen miteinander vergleichst und auf <strong>„Behalten“</strong> oder <strong>„Tauschen“</strong> klickst, zählt das als eine Entscheidung.
+      </p>
+      <p class="text-sm text-slate-300 leading-relaxed">
+        Damit kannst du am Ende sehen, wie viele einzelne Vergleichsschritte der Bubblesort-Algorithmus benötigt hat, um die gesamte Liste zu sortieren.
+      </p>
+      <div class="pt-1 flex justify-center">
+        <button type="button" id="btnCloseDecisionsModal" class="cursor-pointer w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-lg font-black font-fun rounded-2xl shadow-lg border-b-4 border-blue-900 transition">
+          Okay
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: ERKLÄRUNG ZU „DURCHLAUF“ (OHNE SPIELUNTERBRECHUNG)
+       ========================================================= -->
+  <div id="modalPassInfo" style="display: none;" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="screen-view w-full max-w-md bg-slate-800 border-2 border-slate-400/70 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col gap-5 text-center">
+      <h3 class="text-2xl font-extrabold text-slate-200 font-fun">
+        Was bedeutet „Durchlauf“?
+      </h3>
+      <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+        Ein <strong>Durchlauf</strong> ist eine vollständige Runde, in der die Taschenlampe einmal von <strong>links nach rechts</strong> über alle noch nicht gesperrten Nachbarpaare wandert.
+      </p>
+      <p class="text-sm text-slate-300 leading-relaxed">
+        Am Ende jedes Durchlaufs ist die größte verbliebene Zahl ganz rechts angekommen und wird <strong>grün gesperrt</strong>. Bei 6 Elementen braucht man höchstens 5 Durchläufe, bei 9 Elementen höchstens 8 Durchläufe.
+      </p>
+      <div class="pt-1 flex justify-center">
+        <button type="button" id="btnClosePassModal" class="cursor-pointer w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-lg font-black font-fun rounded-2xl shadow-lg border-b-4 border-blue-900 transition">
+          Okay
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: REGELN IM LAUFENDEN SPIEL ANZEIGEN (OHNE UNTERBRECHUNG)
+       ========================================================= -->
+  <div id="modalRulesOverlay" style="display: none;" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto">
+    <div class="screen-view w-full max-w-3xl bg-slate-800 border-2 border-slate-600 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col gap-5 my-auto">
+      <h2 class="text-2xl sm:text-3xl font-extrabold text-white font-fun text-center border-b border-slate-700 pb-4">
+        Spielregeln – Bubblesort-Algorithmus
+      </h2>
+
+      <div class="flex flex-col gap-4 text-slate-200">
+        <div class="bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4">
+          <h3 class="text-base sm:text-lg font-bold text-amber-300 font-fun mb-1.5 text-center">
+            Wie funktioniert Bubblesort allgemein?
+          </h3>
+          <p class="text-sm text-slate-300 leading-relaxed text-center">
+            Ziel ist eine <strong>aufsteigend sortierte</strong> Liste (<strong>links klein und rechts groß</strong>). Der Algorithmus wandert von <strong>links nach rechts</strong> und vergleicht immer <strong>zwei direkte Nachbarn</strong> miteinander – dadurch wandert die größte Zahl Schritt für Schritt nach rechts. Eine Taschenlampe leuchtet dabei immer genau auf die zwei Karten, die gerade gemeinsam verglichen werden.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4">
+            <h4 class="text-base font-bold text-slate-100 font-fun mb-1.5 flex items-center justify-center gap-2 text-center">
+              <span class="px-2 py-0.5 bg-slate-700 rounded-lg text-sm">✓</span>
+              <span>Wann „Behalten“?</span>
+            </h4>
+            <p class="text-sm text-slate-300 leading-relaxed text-center">
+              Die linke Zahl ist <strong>kleiner oder gleich</strong> der rechten (z.&nbsp;B. 14 und 38). Die Reihenfolge passt – klicke auf <strong>Behalten</strong>.
+            </p>
+          </div>
+
+          <div class="bg-slate-900/70 border border-blue-800/60 rounded-2xl p-4">
+            <h4 class="text-base font-bold text-blue-300 font-fun mb-1.5 flex items-center justify-center gap-2 text-center">
+              <span class="px-2 py-0.5 bg-blue-600 rounded-lg text-sm text-white">⇄</span>
+              <span>Wann „Tauschen“?</span>
+            </h4>
+            <p class="text-sm text-slate-300 leading-relaxed text-center">
+              Die linke Zahl ist <strong>größer</strong> als die rechte (z.&nbsp;B. 72 und 19). Klicke auf <strong>Tauschen</strong>, damit die größere Zahl nach rechts wandert.
+            </p>
+          </div>
+        </div>
+
+        <div class="bg-emerald-950/40 border border-emerald-700/50 rounded-2xl p-4">
+          <h3 class="text-base sm:text-lg font-bold text-emerald-300 font-fun mb-1.5 text-center">
+            Was ist das Ziel?
+          </h3>
+          <p class="text-sm text-slate-200 leading-relaxed text-center">
+            Nach jedem Durchlauf steht die größte verbliebene Zahl ganz rechts und wird <strong>grün gesperrt</strong> (sie liegt schon richtig und wird nicht mehr verglichen). Wiederhole dies, bis alle Zahlen aufsteigend geordnet sind!
+          </p>
+        </div>
+      </div>
+
+      <div class="pt-1 flex justify-center">
+        <button type="button" id="btnCloseRulesModal" class="cursor-pointer w-full sm:w-auto px-10 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-lg font-black font-fun rounded-2xl shadow-lg border-b-4 border-blue-900 transition">
+          Okay
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Fenster-Referenzen
+    const screenIntro = document.getElementById('screenIntro');
+    const screenSelect = document.getElementById('screenSelect');
+    const screenGame = document.getElementById('screenGame');
+    const screenSuccess = document.getElementById('screenSuccess');
+    const modalDecisionsInfo = document.getElementById('modalDecisionsInfo');
+    const modalPassInfo = document.getElementById('modalPassInfo');
+    const modalRulesOverlay = document.getElementById('modalRulesOverlay');
+
+    function showScreen(targetScreen) {
+      [screenIntro, screenSelect, screenGame, screenSuccess].forEach(sec => {
+        if (sec) sec.style.display = 'none';
+      });
+      if (targetScreen) targetScreen.style.display = 'flex';
+    }
+
+    // Konfiguration & Zustand
+    let selectedCount = 6;
+    let items = [];
+    let currentIndex = 0;
+    let currentPass = 0;
+    let lockedCount = 0;
+    let isTransitioning = false;
+    let decisionsTotal = 0;
+
+    // Spielfeld-Referenzen
+    const trackContainer = document.getElementById('trackContainer');
+    const cardsTrack = document.getElementById('cardsTrack');
+    const flashlight = document.getElementById('flashlightIndicator');
+    const btnSwap = document.getElementById('btnSwap');
+    const btnKeep = document.getElementById('btnKeep');
+    const roundCounter = document.getElementById('roundCounter');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const sortedCounterLarge = document.getElementById('sortedCounterLarge');
+    const decisionCountLarge = document.getElementById('decisionCountLarge');
+    const feedbackText = document.getElementById('feedbackText');
+    const feedbackBanner = document.getElementById('feedbackBanner');
+
+    // Erzeugt N eindeutige Zufallszahlen zwischen 5 und 95
+    function generateNumbers(count) {
+      const pool = new Set();
+      while (pool.size < count) {
+        pool.add(Math.floor(Math.random() * 90) + 5);
+      }
+      return Array.from(pool);
+    }
+
+    // Berechnet Kartenbreite und Abstände dynamisch (exakt für 6 oder 9 Elemente)
+    function getMetrics() {
+      const isMobile = window.innerWidth < 640;
+      let cardWidth, cardGap, fontSize;
+
+      if (selectedCount === 6) {
+        cardWidth = isMobile ? 68 : 92;
+        cardGap = isMobile ? 10 : 16;
+        fontSize = isMobile ? '1.9rem' : '2.4rem';
+      } else {
+        // 9 Elemente
+        cardWidth = isMobile ? 58 : 78;
+        cardGap = isMobile ? 7 : 12;
+        fontSize = isMobile ? '1.6rem' : '2.1rem';
+      }
+
+      const cardHeight = isMobile ? 105 : 120;
+      const step = cardWidth + cardGap;
+      const totalWidth = selectedCount * cardWidth + (selectedCount - 1) * cardGap;
+
+      return { cardWidth, cardHeight, cardGap, step, totalWidth, fontSize };
+    }
+
+    function initGame(count) {
+      selectedCount = count;
+      const numbers = generateNumbers(selectedCount);
+
+      if (cardsTrack) cardsTrack.innerHTML = '';
+      items = [];
+      currentIndex = 0;
+      currentPass = 0;
+      lockedCount = 0;
+      decisionsTotal = 0;
+      isTransitioning = false;
+
+      if (decisionCountLarge) decisionCountLarge.innerText = '0';
+      updateStats();
+
+      const { cardWidth, cardHeight, fontSize, totalWidth } = getMetrics();
+      if (trackContainer) {
+        trackContainer.style.width = `${totalWidth}px`;
+        trackContainer.style.minWidth = `${totalWidth}px`;
+      }
+      if (cardsTrack) {
+        cardsTrack.style.height = `${cardHeight}px`;
+      }
+
+      numbers.forEach((val, idx) => {
+        const card = document.createElement('div');
+        card.className = 'sort-card text-slate-800';
+        card.style.width = `${cardWidth}px`;
+        card.style.height = `${cardHeight}px`;
+        card.style.fontSize = fontSize;
+
+        card.innerHTML = `
+          <span class="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wider absolute top-1.5 lock-label">#${idx + 1}</span>
+          <span class="number-val mt-1">${val}</span>
+        `;
+        if (cardsTrack) cardsTrack.appendChild(card);
+        items.push({ id: idx, value: val, element: card });
+      });
+
+      showScreen(screenGame);
+      layoutCards();
+      updateSpotlight();
+      resetFeedbackBox();
+      setButtonsEnabled(true);
+    }
+
+    function layoutCards() {
+      const { cardWidth, cardHeight, fontSize, step, totalWidth } = getMetrics();
+      if (trackContainer) {
+        trackContainer.style.width = `${totalWidth}px`;
+        trackContainer.style.minWidth = `${totalWidth}px`;
+      }
+      if (cardsTrack) {
+        cardsTrack.style.height = `${cardHeight}px`;
+      }
+
+      items.forEach((item, idx) => {
+        item.element.style.width = `${cardWidth}px`;
+        item.element.style.height = `${cardHeight}px`;
+        item.element.style.fontSize = fontSize;
+        item.element.style.transform = `translateX(${idx * step}px)`;
+      });
+    }
+
+    function updateSpotlight() {
+      const { cardWidth, cardGap, step } = getMetrics();
+
+      const spotlightLeft = currentIndex * step - 6;
+      const spotlightWidth = cardWidth * 2 + cardGap + 12;
+
+      if (flashlight) {
+        flashlight.style.left = `${spotlightLeft}px`;
+        flashlight.style.width = `${spotlightWidth}px`;
+        flashlight.style.display = 'block';
+      }
+
+      items.forEach((item, idx) => {
+        const el = item.element;
+        el.classList.remove('card-dimmed', 'card-active', 'shake-error');
+        el.style.transform = `translateX(${idx * step}px)`;
+
+        if (idx >= items.length - lockedCount) {
+          el.classList.add('card-locked');
+        } else if (idx === currentIndex || idx === currentIndex + 1) {
+          el.classList.add('card-active');
+        } else {
+          el.classList.add('card-dimmed');
+        }
+      });
+    }
+
+    function handleDecision(userAction) {
+      if (isTransitioning) return;
+
+      const leftItem = items[currentIndex];
+      const rightItem = items[currentIndex + 1];
+      if (!leftItem || !rightItem) return;
+
+      // Aufsteigende Sortierung (links klein, rechts groß): tauschen, wenn links größer als rechts
+      const shouldSwap = leftItem.value > rightItem.value;
+
+      decisionsTotal++;
+      if (decisionCountLarge) decisionCountLarge.innerText = decisionsTotal;
+
+      if (userAction === 'swap') {
+        if (shouldSwap) {
+          showFeedback('Richtig!', 'success');
+          performSwap();
+        } else {
+          triggerError('Falsch – überlege noch einmal!');
+        }
+      } else if (userAction === 'keep') {
+        if (!shouldSwap) {
+          showFeedback('Richtig!', 'success');
+          advanceSpotlight();
+        } else {
+          triggerError('Falsch – überlege noch einmal!');
+        }
+      }
+    }
+
+    function performSwap() {
+      isTransitioning = true;
+      setButtonsEnabled(false);
+
+      const i = currentIndex;
+      const j = currentIndex + 1;
+      const { step } = getMetrics();
+
+      const itemA = items[i];
+      const itemB = items[j];
+
+      itemA.element.style.transform = `translateX(${j * step}px)`;
+      itemB.element.style.transform = `translateX(${i * step}px)`;
+
+      items[i] = itemB;
+      items[j] = itemA;
+
+      setTimeout(() => {
+        advanceSpotlight();
+        isTransitioning = false;
+        setButtonsEnabled(true);
+      }, 380);
+    }
+
+    function advanceSpotlight() {
+      const maxIndexThisPass = items.length - 2 - lockedCount;
+
+      if (currentIndex < maxIndexThisPass) {
+        currentIndex++;
+        updateSpotlight();
+      } else {
+        completeRound();
+      }
+    }
+
+    function completeRound() {
+      isTransitioning = true;
+      setButtonsEnabled(false);
+
+      const { step } = getMetrics();
+      lockedCount++;
+      currentPass++;
+      const lockedIndex = items.length - lockedCount;
+      const lockedItem = items[lockedIndex];
+
+      if (lockedItem) {
+        lockedItem.element.classList.remove('card-active');
+        lockedItem.element.classList.add('card-locked');
+        lockedItem.element.style.transform = `translateX(${lockedIndex * step}px)`;
+        const lockLabel = lockedItem.element.querySelector('.lock-label');
+        if (lockLabel) lockLabel.innerText = '🔒 Fixiert';
+      }
+
+      updateStats();
+
+      if (lockedCount >= items.length - 1) {
+        lockedCount = items.length;
+        if (items[0]) {
+          items[0].element.classList.remove('card-dimmed', 'card-active');
+          items[0].element.classList.add('card-locked');
+          items[0].element.style.transform = `translateX(0px)`;
+          const firstLockLabel = items[0].element.querySelector('.lock-label');
+          if (firstLockLabel) firstLockLabel.innerText = '🔒 Fixiert';
+        }
+        if (flashlight) flashlight.style.display = 'none';
+        updateStats();
+
+        setTimeout(() => {
+          const finalSortedStat = document.getElementById('finalSortedStat');
+          const finalDecisionsStat = document.getElementById('finalDecisionsStat');
+          const successSummaryText = document.getElementById('successSummaryText');
+
+          if (finalSortedStat) finalSortedStat.innerText = `${selectedCount} von ${selectedCount}`;
+          if (finalDecisionsStat) finalDecisionsStat.innerText = decisionsTotal;
+          if (successSummaryText) {
+            successSummaryText.innerText =
+              `Du hast alle ${selectedCount} Elemente mit insgesamt ${decisionsTotal} Entscheidungen vollständig sortiert.`;
+          }
+
+          // Fertig sortierte Liste als kompakte grüne Kärtchenreihe im Abschlussfenster anzeigen
+          const listContainer = document.getElementById('finalSortedListContainer');
+          if (listContainer) {
+            listContainer.innerHTML = '';
+            items.forEach((item, index) => {
+              const miniCard = document.createElement('div');
+              miniCard.className = 'w-11 h-14 sm:w-12 sm:h-16 rounded-xl border-2 border-emerald-500 bg-gradient-to-b from-white to-emerald-50 text-slate-800 font-fun font-bold text-lg sm:text-xl flex flex-col items-center justify-center shadow-sm';
+              miniCard.innerHTML = `
+                <span class="text-[9px] font-sans font-bold text-emerald-700 leading-none">#${index + 1}</span>
+                <span class="mt-0.5">${item.value}</span>
+              `;
+              listContainer.appendChild(miniCard);
+            });
+          }
+
+          showScreen(screenSuccess);
+          triggerConfetti();
+        }, 650);
+        return;
+      }
+
+      setTimeout(() => {
+        currentIndex = 0;
+        updateSpotlight();
+        isTransitioning = false;
+        setButtonsEnabled(true);
+      }, 500);
+    }
+
+    function triggerError(msg) {
+      showFeedback(msg, 'error');
+      const leftEl = items[currentIndex]?.element;
+      const rightEl = items[currentIndex + 1]?.element;
+
+      if (leftEl) leftEl.classList.add('shake-error');
+      if (rightEl) rightEl.classList.add('shake-error');
+
+      setTimeout(() => {
+        if (leftEl) leftEl.classList.remove('shake-error');
+        if (rightEl) rightEl.classList.remove('shake-error');
+      }, 500);
+    }
+
+    function updateStats() {
+      const totalPasses = selectedCount - 1;
+      if (roundCounter) roundCounter.innerText = `${Math.min(currentPass + 1, totalPasses)} / ${totalPasses}`;
+      const pct = Math.round((lockedCount / selectedCount) * 100);
+      if (progressText) progressText.innerText = `${lockedCount} von ${selectedCount}`;
+      if (sortedCounterLarge) sortedCounterLarge.innerText = `${lockedCount} von ${selectedCount}`;
+      if (progressBar) progressBar.style.width = `${pct}%`;
+    }
+
+    function resetFeedbackBox() {
+      if (feedbackText) {
+        feedbackText.innerText = 'Wähle „Behalten“ oder „Tauschen“ für die beiden beleuchteten Zahlen.';
+      }
+      if (feedbackBanner) {
+        feedbackBanner.className = 'w-full sm:w-3/4 mx-auto py-4 px-6 rounded-2xl text-center text-base sm:text-lg font-bold bg-slate-900/80 text-slate-300 border-2 border-slate-700 transition-all flex items-center justify-center min-h-[64px]';
+      }
+    }
+
+    function showFeedback(text, type) {
+      if (feedbackText) feedbackText.innerText = text;
+      if (feedbackBanner) {
+        feedbackBanner.className = 'w-full sm:w-3/4 mx-auto py-4 px-6 rounded-2xl text-center text-lg sm:text-xl font-extrabold border-2 transition-all flex items-center justify-center min-h-[64px] ';
+        if (type === 'success') {
+          feedbackBanner.classList.add('bg-emerald-950/90', 'text-emerald-300', 'border-emerald-500');
+        } else if (type === 'error') {
+          feedbackBanner.classList.add('bg-rose-950/90', 'text-rose-300', 'border-rose-500');
+        }
+      }
+    }
+
+    function setButtonsEnabled(enabled) {
+      if (btnSwap) {
+        btnSwap.disabled = !enabled;
+        btnSwap.classList.toggle('opacity-50', !enabled);
+        btnSwap.classList.toggle('pointer-events-none', !enabled);
+      }
+      if (btnKeep) {
+        btnKeep.disabled = !enabled;
+        btnKeep.classList.toggle('opacity-50', !enabled);
+        btnKeep.classList.toggle('pointer-events-none', !enabled);
+      }
+    }
+
+    // Navigation zwischen den Fenstern (mit Optional Chaining abgesichert)
+    document.getElementById('btnStartOkay')?.addEventListener('click', () => {
+      showScreen(screenSelect);
+    });
+
+    document.getElementById('btnBackToRules')?.addEventListener('click', () => {
+      showScreen(screenIntro);
+    });
+
+    // Regeln als Overlay-Popup im laufenden Spiel öffnen & schließen
+    document.getElementById('btnShowRulesFromGame')?.addEventListener('click', () => {
+      if (modalRulesOverlay) modalRulesOverlay.style.display = 'flex';
+    });
+
+    document.getElementById('btnCloseRulesModal')?.addEventListener('click', () => {
+      if (modalRulesOverlay) modalRulesOverlay.style.display = 'none';
+    });
+
+    // Erklärung zu „Entscheidungen“ als Overlay-Popup öffnen & schließen
+    document.getElementById('btnExplainDecisions')?.addEventListener('click', () => {
+      if (modalDecisionsInfo) modalDecisionsInfo.style.display = 'flex';
+    });
+
+    document.getElementById('btnExplainDecisionsFinal')?.addEventListener('click', () => {
+      if (modalDecisionsInfo) modalDecisionsInfo.style.display = 'flex';
+    });
+
+    document.getElementById('btnCloseDecisionsModal')?.addEventListener('click', () => {
+      if (modalDecisionsInfo) modalDecisionsInfo.style.display = 'none';
+    });
+
+    // Erklärung zu „Durchlauf“ als Overlay-Popup öffnen & schließen
+    document.getElementById('btnExplainPass')?.addEventListener('click', () => {
+      if (modalPassInfo) modalPassInfo.style.display = 'flex';
+    });
+
+    document.getElementById('btnClosePassModal')?.addEventListener('click', () => {
+      if (modalPassInfo) modalPassInfo.style.display = 'none';
+    });
+
+    // Auswahl der Elementanzahl (6 oder 9)
+    document.querySelectorAll('.select-size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const count = parseInt(btn.getAttribute('data-select-count'), 10);
+        if (!isNaN(count)) {
+          initGame(count);
+        }
+      });
+    });
+
+    document.getElementById('btnRestart')?.addEventListener('click', () => {
+      showScreen(screenSelect);
+    });
+
+    document.getElementById('btnPlayAgain')?.addEventListener('click', () => {
+      showScreen(screenSelect);
+    });
+
+    // Spiel-Buttons
+    btnSwap?.addEventListener('click', () => handleDecision('swap'));
+    btnKeep?.addEventListener('click', () => handleDecision('keep'));
+
+    window.addEventListener('resize', () => {
+      if (screenGame && screenGame.style.display !== 'none') {
+        layoutCards();
+        updateSpotlight();
+      }
+    });
+
+    // Konfetti-Effekt
+    function triggerConfetti() {
+      const canvas = document.getElementById('confettiCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const particles = [];
+      const colors = ['#22c55e', '#3b82f6', '#f59e0b', '#ec4899', '#a855f7'];
+
+      for (let i = 0; i < 90; i++) {
+        particles.push({
+          x: canvas.width / 2,
+          y: canvas.height / 2,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 0.8) * 14,
+          size: Math.random() * 8 + 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rotation: Math.random() * 360,
+          rotationSpeed: (Math.random() - 0.5) * 8
+        });
+      }
+
+      let frames = 0;
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.28;
+          p.rotation += p.rotationSpeed;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rotation * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+          ctx.restore();
+        });
+
+        frames++;
+        if (frames < 140) {
+          requestAnimationFrame(animate);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      animate();
+    }
+  </script>
+</body>
+</html>
